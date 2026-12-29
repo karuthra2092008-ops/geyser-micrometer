@@ -82,10 +82,10 @@
       { id: "bridge-3", x: 597, y: 416, w: 91, h: 10 },
     ],
     vents: [
-      { x: 170, y: 536, width: 42, intensity: 1.0 },
-      { x: 353, y: 536, width: 48, intensity: 1.25 },
-      { x: 500, y: 536, width: 54, intensity: 1.15 },
-      { x: 643, y: 536, width: 40, intensity: 0.95 },
+      { x: 170, y: 536, width: 42, intensity: 1.0, cycleTimer: 0.4, stage: "dormant", stageProgress: 0, jetHeight: 0 },
+      { x: 353, y: 536, width: 48, intensity: 1.25, cycleTimer: 2.8, stage: "dormant", stageProgress: 0, jetHeight: 0 },
+      { x: 500, y: 536, width: 54, intensity: 1.15, cycleTimer: 4.5, stage: "dormant", stageProgress: 0, jetHeight: 0 },
+      { x: 643, y: 536, width: 40, intensity: 0.95, cycleTimer: 1.6, stage: "dormant", stageProgress: 0, jetHeight: 0 },
     ],
     destinationBeacon: { x: 734, y: 406 },
   };
@@ -118,16 +118,60 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  const VENT_STAGES = {
+    dormant: 2.4,
+    building: 1.4,
+    erupting: 2.0,
+    subsiding: 1.0,
+  };
+  const VENT_CYCLE_TOTAL =
+    VENT_STAGES.dormant + VENT_STAGES.building + VENT_STAGES.erupting + VENT_STAGES.subsiding;
+
+  function updateVents(dt) {
+    for (const vent of GEYSER_VENTS) {
+      vent.cycleTimer = (vent.cycleTimer + dt) % VENT_CYCLE_TOTAL;
+      const t = vent.cycleTimer;
+      const dEnd = VENT_STAGES.dormant;
+      const bEnd = dEnd + VENT_STAGES.building;
+      const eEnd = bEnd + VENT_STAGES.erupting;
+
+      if (t < dEnd) {
+        vent.stage = "dormant";
+        vent.stageProgress = t / VENT_STAGES.dormant;
+        vent.jetHeight = 0;
+      } else if (t < bEnd) {
+        vent.stage = "building";
+        vent.stageProgress = (t - dEnd) / VENT_STAGES.building;
+        vent.jetHeight = vent.stageProgress * 28;
+      } else if (t < eEnd) {
+        vent.stage = "erupting";
+        vent.stageProgress = (t - bEnd) / VENT_STAGES.erupting;
+        const maxJet = 210 * vent.intensity;
+        const surge = 0.92 + 0.08 * Math.sin(gameState.elapsed * 22 + vent.x);
+        vent.jetHeight = maxJet * surge;
+      } else {
+        vent.stage = "subsiding";
+        vent.stageProgress = (t - eEnd) / VENT_STAGES.subsiding;
+        vent.jetHeight = 210 * vent.intensity * (1 - vent.stageProgress);
+      }
+    }
+  }
+
   function spawnSteamParticle(vent) {
+    const isErupting = vent.stage === "erupting";
+    const isBuilding = vent.stage === "building";
+    const speedMult = isErupting ? 3.2 : isBuilding ? 1.6 : 0.85;
+    const alphaBase = isErupting ? 0.36 : isBuilding ? 0.28 : 0.14;
+
     return {
-      x: vent.x + (Math.random() - 0.5) * vent.width * 0.55,
-      y: vent.y - 4,
-      vx: (Math.random() - 0.5) * 14 + 5,
-      vy: -(30 + Math.random() * 34) * vent.intensity,
-      radius: 6 + Math.random() * 9,
-      alpha: 0.22 + Math.random() * 0.22,
+      x: vent.x + (Math.random() - 0.5) * vent.width * (isErupting ? 0.45 : 0.55),
+      y: vent.y - (isErupting ? 18 : 6),
+      vx: (Math.random() - 0.5) * (isErupting ? 26 : 14) + 5,
+      vy: -(28 + Math.random() * 32) * vent.intensity * speedMult,
+      radius: (isErupting ? 9 : 5) + Math.random() * (isErupting ? 12 : 8),
+      alpha: alphaBase + Math.random() * 0.16,
       life: 0,
-      maxLife: 2.2 + Math.random() * 1.8,
+      maxLife: (isErupting ? 1.5 : 2.2) + Math.random() * 1.1,
     };
   }
 
@@ -258,6 +302,7 @@
 
   function update(dt) {
     gameState.elapsed += dt;
+    updateVents(dt);
     updateMarble(dt);
 
     for (const cloud of gameState.clouds) {
@@ -589,20 +634,46 @@
 
   function drawVents() {
     for (const vent of GEYSER_VENTS) {
+      const rumble = vent.stage === "building" ? Math.sin(gameState.elapsed * 45 + vent.x) * 1.8 : 0;
+      const vx = vent.x + rumble;
+
+      // Pressurized vertical steam column during building / erupting / subsiding
+      if (vent.jetHeight > 2) {
+        const colW = vent.width * (vent.stage === "erupting" ? 0.58 : 0.36);
+        const jetGrad = ctx.createLinearGradient(vx, vent.y - 10, vx, vent.y - 10 - vent.jetHeight);
+        jetGrad.addColorStop(0, "rgba(235, 250, 255, 0.78)");
+        jetGrad.addColorStop(0.55, "rgba(210, 240, 248, 0.45)");
+        jetGrad.addColorStop(1, "rgba(210, 240, 248, 0)");
+
+        ctx.fillStyle = jetGrad;
+        ctx.beginPath();
+        ctx.moveTo(vx - colW * 0.45, vent.y - 8);
+        ctx.lineTo(vx - colW * 0.95, vent.y - 10 - vent.jetHeight);
+        ctx.lineTo(vx + colW * 0.95, vent.y - 10 - vent.jetHeight);
+        ctx.lineTo(vx + colW * 0.45, vent.y - 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+
       // Cone mound sitting on chasm floor / water surface
       ctx.fillStyle = "#7a7362";
       ctx.beginPath();
-      ctx.moveTo(vent.x - vent.width * 0.65, vent.y + 4);
-      ctx.lineTo(vent.x - vent.width * 0.28, vent.y - 10);
-      ctx.lineTo(vent.x + vent.width * 0.28, vent.y - 10);
-      ctx.lineTo(vent.x + vent.width * 0.65, vent.y + 4);
+      ctx.moveTo(vx - vent.width * 0.65, vent.y + 4);
+      ctx.lineTo(vx - vent.width * 0.28, vent.y - 10);
+      ctx.lineTo(vx + vent.width * 0.28, vent.y - 10);
+      ctx.lineTo(vx + vent.width * 0.65, vent.y + 4);
       ctx.closePath();
       ctx.fill();
 
-      // Crater rim
-      ctx.fillStyle = "#172529";
+      // Crater rim color reflects eruption stage
+      let rimColor = "#172529";
+      if (vent.stage === "building") rimColor = "#e89c3a";
+      else if (vent.stage === "erupting") rimColor = "#c8f7ff";
+      else if (vent.stage === "subsiding") rimColor = "#5eb1bf";
+
+      ctx.fillStyle = rimColor;
       ctx.beginPath();
-      ctx.ellipse(vent.x, vent.y - 9, vent.width * 0.26, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(vx, vent.y - 9, vent.width * 0.26, 4, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
