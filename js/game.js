@@ -288,39 +288,48 @@
     }
   }
 
+  function getActiveVentStages() {
+    if (activeLevelIndex === 1) {
+      return { dormant: 1.5, building: 1.0, erupting: 2.3, subsiding: 0.7 };
+    }
+    return VENT_STAGES;
+  }
+
   function updateVents(dt) {
+    const stages = getActiveVentStages();
+    const cycleTotal = stages.dormant + stages.building + stages.erupting + stages.subsiding;
     const steamMult = micrometer.getSteamMultiplier();
     for (const vent of GEYSER_VENTS) {
-      vent.cycleTimer = (vent.cycleTimer + dt) % VENT_CYCLE_TOTAL;
+      vent.cycleTimer = (vent.cycleTimer + dt) % cycleTotal;
       const t = vent.cycleTimer;
-      const dEnd = VENT_STAGES.dormant;
-      const bEnd = dEnd + VENT_STAGES.building;
-      const eEnd = bEnd + VENT_STAGES.erupting;
+      const dEnd = stages.dormant;
+      const bEnd = dEnd + stages.building;
+      const eEnd = bEnd + stages.erupting;
       const maxJet = 210 * vent.intensity * steamMult;
 
       if (t < dEnd) {
         vent.stage = "dormant";
-        vent.stageProgress = t / VENT_STAGES.dormant;
+        vent.stageProgress = t / stages.dormant;
         vent.timeToErupt = bEnd - t;
         vent.pressure = (t / bEnd) * 0.45;
         vent.jetHeight = 0;
       } else if (t < bEnd) {
         vent.stage = "building";
-        vent.stageProgress = (t - dEnd) / VENT_STAGES.building;
+        vent.stageProgress = (t - dEnd) / stages.building;
         vent.timeToErupt = bEnd - t;
         vent.pressure = 0.45 + vent.stageProgress * 0.55;
         vent.jetHeight = vent.stageProgress * 28 * steamMult;
       } else if (t < eEnd) {
         vent.stage = "erupting";
-        vent.stageProgress = (t - bEnd) / VENT_STAGES.erupting;
+        vent.stageProgress = (t - bEnd) / stages.erupting;
         vent.timeToErupt = 0;
         vent.pressure = 1.0;
         const surge = 0.92 + 0.08 * Math.sin(gameState.elapsed * 22 + vent.x);
         vent.jetHeight = maxJet * surge;
       } else {
         vent.stage = "subsiding";
-        vent.stageProgress = (t - eEnd) / VENT_STAGES.subsiding;
-        vent.timeToErupt = VENT_CYCLE_TOTAL - t + bEnd;
+        vent.stageProgress = (t - eEnd) / stages.subsiding;
+        vent.timeToErupt = cycleTotal - t + bEnd;
         vent.pressure = 1 - vent.stageProgress;
         vent.jetHeight = maxJet * (1 - vent.stageProgress);
       }
