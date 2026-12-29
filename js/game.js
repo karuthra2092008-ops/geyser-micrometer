@@ -11,6 +11,28 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
+  const micrometer = {
+    value: 5.0,
+    min: 0,
+    max: 10,
+    keySpeed: 4.5, // units per second when holding Q/E
+    thimbleAngle: 0,
+    dragging: false,
+    dragStartX: 0,
+    dragStartValue: 5.0,
+    panel: { x: 558, y: 14, w: 228, h: 74 },
+    dial: { x: 744, y: 51, r: 24 },
+    setValue(v) {
+      this.value = Math.max(this.min, Math.min(this.max, v));
+      this.thimbleAngle = this.value * Math.PI * 1.25;
+    },
+    getSteamMultiplier() {
+      // Maps 0..10 to 0.35x..1.75x vent steam intensity
+      return 0.35 + (this.value / this.max) * 1.4;
+    },
+  };
+  micrometer.setValue(5.0);
+
   const gameState = {
     running: false,
     lastTime: 0,
@@ -127,13 +149,24 @@
   const VENT_CYCLE_TOTAL =
     VENT_STAGES.dormant + VENT_STAGES.building + VENT_STAGES.erupting + VENT_STAGES.subsiding;
 
+  function updateMicrometer(dt) {
+    if (gameState.keys.has("KeyQ") || gameState.keys.has("BracketLeft") || gameState.keys.has("Minus")) {
+      micrometer.setValue(micrometer.value - micrometer.keySpeed * dt);
+    }
+    if (gameState.keys.has("KeyE") || gameState.keys.has("BracketRight") || gameState.keys.has("Equal")) {
+      micrometer.setValue(micrometer.value + micrometer.keySpeed * dt);
+    }
+  }
+
   function updateVents(dt) {
+    const steamMult = micrometer.getSteamMultiplier();
     for (const vent of GEYSER_VENTS) {
       vent.cycleTimer = (vent.cycleTimer + dt) % VENT_CYCLE_TOTAL;
       const t = vent.cycleTimer;
       const dEnd = VENT_STAGES.dormant;
       const bEnd = dEnd + VENT_STAGES.building;
       const eEnd = bEnd + VENT_STAGES.erupting;
+      const maxJet = 210 * vent.intensity * steamMult;
 
       if (t < dEnd) {
         vent.stage = "dormant";
@@ -142,17 +175,16 @@
       } else if (t < bEnd) {
         vent.stage = "building";
         vent.stageProgress = (t - dEnd) / VENT_STAGES.building;
-        vent.jetHeight = vent.stageProgress * 28;
+        vent.jetHeight = vent.stageProgress * 28 * steamMult;
       } else if (t < eEnd) {
         vent.stage = "erupting";
         vent.stageProgress = (t - bEnd) / VENT_STAGES.erupting;
-        const maxJet = 210 * vent.intensity;
         const surge = 0.92 + 0.08 * Math.sin(gameState.elapsed * 22 + vent.x);
         vent.jetHeight = maxJet * surge;
       } else {
         vent.stage = "subsiding";
         vent.stageProgress = (t - eEnd) / VENT_STAGES.subsiding;
-        vent.jetHeight = 210 * vent.intensity * (1 - vent.stageProgress);
+        vent.jetHeight = maxJet * (1 - vent.stageProgress);
       }
     }
   }
@@ -200,9 +232,52 @@
     gameState.keys.delete(event.code);
   }
 
+  function getCanvasMousePos(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * CONFIG.width,
+      y: ((event.clientY - rect.top) / rect.height) * CONFIG.height,
+    };
+  }
+
+  function isPointInMicrometer(px, py) {
+    const p = micrometer.panel;
+    return px >= p.x && px <= p.x + p.w && py >= p.y && py <= p.y + p.h;
+  }
+
+  function handleMouseDown(event) {
+    const pos = getCanvasMousePos(event);
+    if (isPointInMicrometer(pos.x, pos.y)) {
+      micrometer.dragging = true;
+      micrometer.dragStartX = pos.x;
+      micrometer.dragStartValue = micrometer.value;
+    }
+  }
+
+  function handleMouseMove(event) {
+    if (!micrometer.dragging) return;
+    const pos = getCanvasMousePos(event);
+    const delta = (pos.x - micrometer.dragStartX) * 0.055;
+    micrometer.setValue(micrometer.dragStartValue + delta);
+  }
+
+  function handleMouseUp() {
+    micrometer.dragging = false;
+  }
+
+  function handleWheel(event) {
+    event.preventDefault();
+    const step = event.deltaY < 0 ? 0.25 : -0.25;
+    micrometer.setValue(micrometer.value + step);
+  }
+
   function bindEvents() {
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
+    canvas.addEventListener("mousedown", handleMouseDown);
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    canvas.addEventListener("wheel", handleWheel, { passive: false });
   }
 
   function getSolidSurfaces() {
@@ -302,6 +377,7 @@
 
   function update(dt) {
     gameState.elapsed += dt;
+    updateMicrometer(dt);
     updateVents(dt);
     updateMarble(dt);
 
@@ -775,6 +851,112 @@
     ctx.fillText(`←/→ or A/D: Move  |  Space/↑/W: Jump  |  ${status}`, 22, CONFIG.height - 26);
   }
 
+  function drawMicrometer() {
+    const p = micrometer.panel;
+    const d = micrometer.dial;
+    const norm = (micrometer.value - micrometer.min) / (micrometer.max - micrometer.min);
+
+    // Housing panel
+    ctx.fillStyle = "rgba(14, 19, 24, 0.78)";
+    ctx.strokeStyle = "#485b6e";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(p.x, p.y, p.w, p.h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Title & numeric readout
+    ctx.fillStyle = "#9cb0c4";
+    ctx.font = "700 10px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("STEAM MICROMETER", p.x + 12, p.y + 15);
+
+    ctx.fillStyle = "#ffe596";
+    ctx.font = "700 13px ui-monospace, SFMono-Regular, monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(`${micrometer.value.toFixed(1)}`, p.x + 148, p.y + 15);
+
+    // Sleeve / barrel scale
+    const barX = p.x + 14;
+    const barY = p.y + 39;
+    const barW = 132;
+    ctx.fillStyle = "#2b3640";
+    ctx.fillRect(barX, barY - 6, barW, 12);
+
+    ctx.strokeStyle = "#c8d6e5";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(barX, barY);
+    ctx.lineTo(barX + barW, barY);
+    ctx.stroke();
+
+    for (let i = 0; i <= 10; i++) {
+      const tx = barX + (i / 10) * barW;
+      const tall = i % 2 === 0;
+      ctx.beginPath();
+      ctx.moveTo(tx, barY - (tall ? 6 : 3));
+      ctx.lineTo(tx, barY + (tall ? 6 : 3));
+      ctx.stroke();
+    }
+
+    // Sliding spindle indicator
+    const indicatorX = barX + norm * barW;
+    ctx.fillStyle = "#3dd6a3";
+    ctx.beginPath();
+    ctx.moveTo(indicatorX, barY - 10);
+    ctx.lineTo(indicatorX - 4, barY - 16);
+    ctx.lineTo(indicatorX + 4, barY - 16);
+    ctx.closePath();
+    ctx.fill();
+
+    // Small instruction hint
+    ctx.fillStyle = "#7c90a3";
+    ctx.font = "500 9.5px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Q/E · Drag · Scroll", p.x + 14, p.y + 62);
+
+    // Rotating screw-thimble dial
+    ctx.save();
+    ctx.translate(d.x, d.y);
+
+    // Outer metallic bezel
+    const bezelGrad = ctx.createRadialGradient(-5, -5, 4, 0, 0, d.r);
+    bezelGrad.addColorStop(0, "#687b8c");
+    bezelGrad.addColorStop(0.7, "#364450");
+    bezelGrad.addColorStop(1, "#1b242c");
+    ctx.fillStyle = bezelGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, d.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = micrometer.dragging ? "#3dd6a3" : "#8aa0b5";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Rotating knurled tick marks
+    ctx.save();
+    ctx.rotate(micrometer.thimbleAngle);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      ctx.strokeStyle = i === 0 ? "#ffe596" : "rgba(220, 232, 245, 0.55)";
+      ctx.lineWidth = i === 0 ? 2.4 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (d.r - 8), Math.sin(a) * (d.r - 8));
+      ctx.lineTo(Math.cos(a) * (d.r - 2), Math.sin(a) * (d.r - 2));
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Center cap
+    ctx.fillStyle = "#161f28";
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function render() {
     drawSky();
     drawMountains();
@@ -784,6 +966,7 @@
     drawLevel1();
     drawRollingMarble();
     drawControlsHint();
+    drawMicrometer();
   }
 
   function gameLoop(timestamp) {
