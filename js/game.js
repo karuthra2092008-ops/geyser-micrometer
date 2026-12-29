@@ -5,6 +5,7 @@
     width: 800,
     height: 600,
     groundY: 490,
+    gravity: 980,
   };
 
   const canvas = document.getElementById("gameCanvas");
@@ -21,6 +22,49 @@
       { x: 360, y: 65, w: 150, h: 34, speed: 4.5 },
       { x: 640, y: 105, w: 110, h: 24, speed: 5.5 },
     ],
+  };
+
+  const playerMarble = {
+    // Position
+    x: 62,
+    y: 446,
+    // Size
+    radius: 14,
+    // Velocity
+    vx: 0,
+    vy: 0,
+    // Rolling state
+    angle: 0,
+    // Movement tuning
+    moveAccel: 520,
+    maxSpeed: 210,
+    jumpSpeed: 360,
+    // Collision properties
+    collision: {
+      enabled: true,
+      grounded: false,
+      restitution: 0.25,
+      friction: 0.88,
+      airDrag: 0.99,
+      collidingWith: null,
+    },
+    getBounds() {
+      return {
+        left: this.x - this.radius,
+        right: this.x + this.radius,
+        top: this.y - this.radius,
+        bottom: this.y + this.radius,
+      };
+    },
+    reset() {
+      this.x = LEVEL_1.start.spawnX;
+      this.y = LEVEL_1.start.spawnY - this.radius - 2;
+      this.vx = 0;
+      this.vy = 0;
+      this.angle = 0;
+      this.collision.grounded = false;
+      this.collision.collidingWith = null;
+    },
   };
 
   const LEVEL_1 = {
@@ -114,8 +158,104 @@
     window.addEventListener("keyup", handleKeyUp);
   }
 
+  function getSolidSurfaces() {
+    return [
+      ...LEVEL_1.platforms,
+      ...LEVEL_1.bridges,
+    ];
+  }
+
+  function updateMarble(dt) {
+    const m = playerMarble;
+    const col = m.collision;
+
+    // Input forces
+    if (gameState.keys.has("ArrowLeft") || gameState.keys.has("KeyA")) {
+      m.vx -= m.moveAccel * dt;
+    }
+    if (gameState.keys.has("ArrowRight") || gameState.keys.has("KeyD")) {
+      m.vx += m.moveAccel * dt;
+    }
+    if (
+      (gameState.keys.has("ArrowUp") || gameState.keys.has("KeyW") || gameState.keys.has("Space")) &&
+      col.grounded
+    ) {
+      m.vy = -m.jumpSpeed;
+      col.grounded = false;
+    }
+
+    // Clamp horizontal speed
+    if (m.vx > m.maxSpeed) m.vx = m.maxSpeed;
+    if (m.vx < -m.maxSpeed) m.vx = -m.maxSpeed;
+
+    // Apply drag/friction
+    if (col.grounded) {
+      if (
+        !gameState.keys.has("ArrowLeft") &&
+        !gameState.keys.has("KeyA") &&
+        !gameState.keys.has("ArrowRight") &&
+        !gameState.keys.has("KeyD")
+      ) {
+        m.vx *= Math.pow(col.friction, dt * 60);
+        if (Math.abs(m.vx) < 2) m.vx = 0;
+      }
+    } else {
+      m.vx *= Math.pow(col.airDrag, dt * 60);
+    }
+
+    // Apply gravity
+    m.vy += CONFIG.gravity * dt;
+
+    // Integrate position
+    const prevBottom = m.y + m.radius;
+    m.x += m.vx * dt;
+    m.y += m.vy * dt;
+
+    // Update rolling angle from horizontal distance traveled
+    m.angle += (m.vx * dt) / m.radius;
+
+    // Canvas horizontal bounds
+    if (m.x - m.radius < 0) {
+      m.x = m.radius;
+      m.vx = -m.vx * col.restitution;
+    } else if (m.x + m.radius > CONFIG.width) {
+      m.x = CONFIG.width - m.radius;
+      m.vx = -m.vx * col.restitution;
+    }
+
+    // Surface collision detection & resolution
+    col.grounded = false;
+    col.collidingWith = null;
+
+    if (col.enabled) {
+      const bounds = m.getBounds();
+      for (const s of getSolidSurfaces()) {
+        const overlapsX = bounds.right > s.x && bounds.left < s.x + s.w;
+        const landingOnTop = m.vy >= 0 && prevBottom <= s.y + 8 && bounds.bottom >= s.y;
+
+        if (overlapsX && landingOnTop) {
+          m.y = s.y - m.radius;
+          if (Math.abs(m.vy) > 95) {
+            m.vy = -m.vy * col.restitution;
+          } else {
+            m.vy = 0;
+          }
+          col.grounded = true;
+          col.collidingWith = s.id;
+          break;
+        }
+      }
+    }
+
+    // Reset if marble falls into the geothermal chasm water
+    if (m.y - m.radius > LEVEL_1.chasmWaterY + 20) {
+      m.reset();
+    }
+  }
+
   function update(dt) {
     gameState.elapsed += dt;
+    updateMarble(dt);
 
     for (const cloud of gameState.clouds) {
       cloud.x += cloud.speed * dt;
@@ -490,6 +630,66 @@
     ctx.fillText("LEVEL 1 · BASIN", 26, 28);
   }
 
+  function drawRollingMarble() {
+    const m = playerMarble;
+
+    ctx.save();
+    ctx.translate(m.x, m.y);
+
+    // Subtle ground contact shadow when grounded
+    if (m.collision.grounded) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(0, m.radius - 1, m.radius * 0.9, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rotating marble body
+    ctx.save();
+    ctx.rotate(m.angle);
+
+    // Base glass/mineral marble sphere gradient
+    const sphereGrad = ctx.createRadialGradient(-4, -5, 2, 0, 0, m.radius);
+    sphereGrad.addColorStop(0, "#ffffff");
+    sphereGrad.addColorStop(0.32, "#74d4e8");
+    sphereGrad.addColorStop(0.75, "#1f6f8b");
+    sphereGrad.addColorStop(1, "#0f2d3c");
+    ctx.fillStyle = sphereGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, m.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner swirl stripe so rolling rotation is clearly visible
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, m.radius * 0.56, 0.2, Math.PI * 0.95);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(255, 214, 102, 0.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, m.radius * 0.56, Math.PI + 0.3, Math.PI * 1.9);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Crisp rim outline
+    ctx.strokeStyle = "rgba(220, 245, 255, 0.65)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, m.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Fixed top-left specular highlight
+    ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+    ctx.beginPath();
+    ctx.ellipse(-m.radius * 0.34, -m.radius * 0.36, 4.2, 2.6, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
   function render() {
     drawSky();
     drawMountains();
@@ -497,6 +697,7 @@
     drawTrees();
     drawSteam();
     drawLevel1();
+    drawRollingMarble();
   }
 
   function gameLoop(timestamp) {
