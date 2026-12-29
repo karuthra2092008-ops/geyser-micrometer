@@ -1355,8 +1355,9 @@
     if (!gameState.levelComplete && !gameState.levelFailed) return;
 
     const won = gameState.levelComplete;
+    const lvlNum = activeLevelIndex + 1;
     const accent = won ? "#3dd6a3" : "#ff5f56";
-    const title = won ? "LEVEL 1 COMPLETE!" : "LEVEL 1 FAILED";
+    const title = won ? `LEVEL ${lvlNum} COMPLETE!` : `LEVEL ${lvlNum} FAILED`;
 
     ctx.fillStyle = "rgba(10, 15, 20, 0.74)";
     ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
