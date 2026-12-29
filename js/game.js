@@ -353,7 +353,9 @@
       const bounds = m.getBounds();
       for (const s of getSolidSurfaces()) {
         const overlapsX = bounds.right > s.x && bounds.left < s.x + s.w;
-        const landingOnTop = m.vy >= 0 && prevBottom <= s.y + 8 && bounds.bottom >= s.y;
+        // Aligned (calibrated) bridges get a forgiving step-up tolerance so the marble rolls across smoothly
+        const stepTolerance = s.aligned ? 14 : 8;
+        const landingOnTop = m.vy >= 0 && prevBottom <= s.y + stepTolerance && bounds.bottom >= s.y;
 
         if (overlapsX && landingOnTop) {
           m.y = s.y - m.radius;
