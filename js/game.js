@@ -60,6 +60,8 @@
     running: false,
     lastTime: 0,
     elapsed: 0,
+    levelTime: 0,
+    levelComplete: false,
     keys: new Set(),
     roomMode: "HIGH_FRICTION",
     steamParticles: [],
@@ -69,6 +71,13 @@
       { x: 640, y: 105, w: 110, h: 24, speed: 5.5 },
     ],
   };
+
+  function restartLevel() {
+    gameState.levelComplete = false;
+    gameState.levelTime = 0;
+    playerMarble.reset();
+    micrometer.setValue(5.0);
+  }
 
   function toggleRoomMode() {
     gameState.roomMode =
@@ -257,6 +266,9 @@
     if (event.code === "KeyF" && !event.repeat) {
       toggleRoomMode();
     }
+    if ((event.code === "KeyR" || (event.code === "Enter" && gameState.levelComplete)) && !event.repeat) {
+      restartLevel();
+    }
     gameState.keys.add(event.code);
   }
 
@@ -410,6 +422,28 @@
       }
     }
 
+    // Erupting geyser vent updraft pushes the marble upward
+    for (const vent of GEYSER_VENTS) {
+      if (vent.stage === "erupting" && vent.jetHeight > 20) {
+        const halfW = vent.width * 0.65;
+        const inX = m.x + m.radius > vent.x - halfW && m.x - m.radius < vent.x + halfW;
+        const inY = m.y + m.radius > vent.y - vent.jetHeight && m.y - m.radius < vent.y;
+        if (inX && inY) {
+          m.vy -= 1250 * micrometer.getSteamMultiplier() * dt;
+          col.grounded = false;
+        }
+      }
+    }
+
+    // Check destination beacon win condition
+    const d = LEVEL_1.destinationBeacon;
+    const dist = Math.hypot(m.x - d.x, m.y - (d.y - 26));
+    if (dist < 38) {
+      gameState.levelComplete = true;
+      m.vx = 0;
+      m.vy = 0;
+    }
+
     // Reset if marble falls into the geothermal chasm water
     if (m.y - m.radius > LEVEL_1.chasmWaterY + 20) {
       m.reset();
@@ -431,7 +465,10 @@
     updateMicrometer(dt);
     updateBridges();
     updateVents(dt);
-    updateMarble(dt);
+    if (!gameState.levelComplete) {
+      gameState.levelTime += dt;
+      updateMarble(dt);
+    }
 
     for (const cloud of gameState.clouds) {
       cloud.x += cloud.speed * dt;
@@ -1037,6 +1074,35 @@
     ctx.fillText(`${mode.label}  [F]`, 166, 28);
   }
 
+  function drawLevelCompleteOverlay() {
+    if (!gameState.levelComplete) return;
+
+    ctx.fillStyle = "rgba(10, 15, 20, 0.72)";
+    ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+
+    ctx.fillStyle = "#16202a";
+    ctx.strokeStyle = "#3dd6a3";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(CONFIG.width / 2 - 170, CONFIG.height / 2 - 82, 340, 164, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#3dd6a3";
+    ctx.font = "700 24px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("LEVEL 1 COMPLETE!", CONFIG.width / 2, CONFIG.height / 2 - 34);
+
+    ctx.fillStyle = "#e6edf3";
+    ctx.font = "500 15px ui-monospace, SFMono-Regular, monospace";
+    ctx.fillText(`Time: ${gameState.levelTime.toFixed(1)}s`, CONFIG.width / 2, CONFIG.height / 2 + 8);
+
+    ctx.fillStyle = "#9cb0c4";
+    ctx.font = "500 13px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Press R or Enter to play again", CONFIG.width / 2, CONFIG.height / 2 + 48);
+  }
+
   function render() {
     drawSky();
     drawMountains();
@@ -1048,6 +1114,7 @@
     drawControlsHint();
     drawRoomStatusBadge();
     drawMicrometer();
+    drawLevelCompleteOverlay();
   }
 
   function gameLoop(timestamp) {
