@@ -64,6 +64,8 @@
     score: 0,
     visitedSurfaces: new Set(),
     levelComplete: false,
+    levelFailed: false,
+    failReason: "",
     keys: new Set(),
     roomMode: "HIGH_FRICTION",
     steamParticles: [],
@@ -76,6 +78,8 @@
 
   function restartLevel() {
     gameState.levelComplete = false;
+    gameState.levelFailed = false;
+    gameState.failReason = "";
     gameState.levelTime = 0;
     gameState.score = 0;
     gameState.visitedSurfaces.clear();
@@ -278,7 +282,11 @@
     if (event.code === "KeyF" && !event.repeat) {
       toggleRoomMode();
     }
-    if ((event.code === "KeyR" || (event.code === "Enter" && gameState.levelComplete)) && !event.repeat) {
+    if (
+      (event.code === "KeyR" ||
+        (event.code === "Enter" && (gameState.levelComplete || gameState.levelFailed))) &&
+      !event.repeat
+    ) {
       restartLevel();
     }
     gameState.keys.add(event.code);
@@ -461,9 +469,12 @@
       m.vy = 0;
     }
 
-    // Reset if marble falls into the geothermal chasm water
-    if (m.y - m.radius > LEVEL_1.chasmWaterY + 20) {
-      m.reset();
+    // Fail if marble falls into the boiling geothermal chasm water
+    if (m.y - m.radius > LEVEL_1.chasmWaterY + 12) {
+      gameState.levelFailed = true;
+      gameState.failReason = "Fell into the boiling geothermal chasm!";
+      m.vx = 0;
+      m.vy = 0;
     }
   }
 
@@ -482,7 +493,7 @@
     updateMicrometer(dt);
     updateBridges();
     updateVents(dt);
-    if (!gameState.levelComplete) {
+    if (!gameState.levelComplete && !gameState.levelFailed) {
       gameState.levelTime += dt;
       updateMarble(dt);
     }
@@ -1187,32 +1198,48 @@
   }
 
   function drawLevelCompleteOverlay() {
-    if (!gameState.levelComplete) return;
+    if (!gameState.levelComplete && !gameState.levelFailed) return;
 
-    ctx.fillStyle = "rgba(10, 15, 20, 0.72)";
+    const won = gameState.levelComplete;
+    const accent = won ? "#3dd6a3" : "#ff5f56";
+    const title = won ? "LEVEL 1 COMPLETE!" : "LEVEL 1 FAILED";
+
+    ctx.fillStyle = "rgba(10, 15, 20, 0.74)";
     ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
 
     ctx.fillStyle = "#16202a";
-    ctx.strokeStyle = "#3dd6a3";
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(CONFIG.width / 2 - 170, CONFIG.height / 2 - 82, 340, 164, 12);
+    ctx.roundRect(CONFIG.width / 2 - 180, CONFIG.height / 2 - 86, 360, 172, 12);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = "#3dd6a3";
+    ctx.fillStyle = accent;
     ctx.font = "700 24px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("LEVEL 1 COMPLETE!", CONFIG.width / 2, CONFIG.height / 2 - 34);
+    ctx.fillText(title, CONFIG.width / 2, CONFIG.height / 2 - 40);
 
     ctx.fillStyle = "#e6edf3";
-    ctx.font = "500 15px ui-monospace, SFMono-Regular, monospace";
-    ctx.fillText(`Time: ${gameState.levelTime.toFixed(1)}s`, CONFIG.width / 2, CONFIG.height / 2 + 8);
+    ctx.font = "500 14px ui-monospace, SFMono-Regular, monospace";
+    ctx.fillText(
+      won
+        ? `Score: ${gameState.score}  ·  Time: ${gameState.levelTime.toFixed(1)}s`
+        : gameState.failReason,
+      CONFIG.width / 2,
+      CONFIG.height / 2 + 4
+    );
+
+    if (!won) {
+      ctx.fillStyle = "#ffe596";
+      ctx.font = "500 12.5px ui-monospace, SFMono-Regular, monospace";
+      ctx.fillText(`Score: ${gameState.score}`, CONFIG.width / 2, CONFIG.height / 2 + 28);
+    }
 
     ctx.fillStyle = "#9cb0c4";
     ctx.font = "500 13px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Press R or Enter to play again", CONFIG.width / 2, CONFIG.height / 2 + 48);
+    ctx.fillText("Press R or Enter to restart", CONFIG.width / 2, CONFIG.height / 2 + 56);
   }
 
   function render() {
