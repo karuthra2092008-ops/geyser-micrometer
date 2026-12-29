@@ -99,9 +99,9 @@
       { id: "destination", type: "goal", x: 685, y: 406, w: 95, h: 194 },
     ],
     bridges: [
-      { id: "bridge-1", x: 122, y: 454, w: 96, h: 10 },
-      { id: "bridge-2", x: 304, y: 437, w: 98, h: 10 },
-      { id: "bridge-3", x: 597, y: 416, w: 91, h: 10 },
+      { id: "bridge-1", x: 122, y: 454, baseY: 454, w: 96, h: 10, dir: 1, range: 28, aligned: true },
+      { id: "bridge-2", x: 304, y: 437, baseY: 437, w: 98, h: 10, dir: -1, range: 34, aligned: true },
+      { id: "bridge-3", x: 597, y: 416, baseY: 416, w: 91, h: 10, dir: 1, range: 30, aligned: true },
     ],
     vents: [
       { x: 170, y: 536, width: 42, intensity: 1.0, cycleTimer: 0.4, stage: "dormant", stageProgress: 0, jetHeight: 0 },
@@ -375,9 +375,20 @@
     }
   }
 
+  function updateBridges() {
+    // Normalized offset from -1 (micrometer 0) to +1 (micrometer 10), 0 at 5.0
+    const deltaNorm = (micrometer.value - 5.0) / 5.0;
+    for (const b of LEVEL_1.bridges) {
+      const targetY = b.baseY - deltaNorm * b.range * b.dir;
+      b.y = targetY;
+      b.aligned = Math.abs(b.y - b.baseY) <= 5;
+    }
+  }
+
   function update(dt) {
     gameState.elapsed += dt;
     updateMicrometer(dt);
+    updateBridges();
     updateVents(dt);
     updateMarble(dt);
 
@@ -614,9 +625,9 @@
 
   function drawBridges() {
     for (const b of LEVEL_1.bridges) {
-      // Side cables / handrails
-      ctx.strokeStyle = "#8b6d4a";
-      ctx.lineWidth = 2;
+      // Side cables / handrails (glow green when aligned with platforms)
+      ctx.strokeStyle = b.aligned ? "#3dd6a3" : "#8b6d4a";
+      ctx.lineWidth = b.aligned ? 2.4 : 2;
       ctx.beginPath();
       ctx.moveTo(b.x, b.y - 12);
       ctx.lineTo(b.x + b.w, b.y - 12);
