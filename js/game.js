@@ -112,6 +112,7 @@
     playerMarble.collision.grounded = false;
     playerMarble.collision.collidingWith = null;
     micrometer.setValue(5.0);
+    micrometerB.setValue(5.0);
   }
 
   function restartLevel() {
@@ -1392,7 +1393,12 @@
 
     ctx.fillStyle = "#9cb0c4";
     ctx.font = "500 13px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Press R or Enter to restart", CONFIG.width / 2, CONFIG.height / 2 + 56);
+    const prompt = won
+      ? activeLevelIndex === 0
+        ? "Press Enter for Level 2  ·  R to restart"
+        : "Press Enter to replay Level 1  ·  R to restart"
+      : "Press R or Enter to restart";
+    ctx.fillText(prompt, CONFIG.width / 2, CONFIG.height / 2 + 56);
   }
 
   function render() {
