@@ -61,6 +61,8 @@
     lastTime: 0,
     elapsed: 0,
     levelTime: 0,
+    score: 0,
+    visitedSurfaces: new Set(),
     levelComplete: false,
     keys: new Set(),
     roomMode: "HIGH_FRICTION",
@@ -75,6 +77,8 @@
   function restartLevel() {
     gameState.levelComplete = false;
     gameState.levelTime = 0;
+    gameState.score = 0;
+    gameState.visitedSurfaces.clear();
     playerMarble.reset();
     micrometer.setValue(5.0);
   }
@@ -417,6 +421,10 @@
           }
           col.grounded = true;
           col.collidingWith = s.id;
+          if (!gameState.visitedSurfaces.has(s.id) && s.id !== "start") {
+            gameState.visitedSurfaces.add(s.id);
+            gameState.score += s.type === "marble" ? 250 : 150;
+          }
           break;
         }
       }
@@ -440,6 +448,7 @@
     const dist = Math.hypot(m.x - d.x, m.y - (d.y - 26));
     if (dist < 38) {
       gameState.levelComplete = true;
+      gameState.score += Math.max(200, Math.round(1000 - gameState.levelTime * 10));
       m.vx = 0;
       m.vy = 0;
     }
@@ -930,14 +939,23 @@
   }
 
   function drawControlsHint() {
-    const status = playerMarble.collision.grounded ? "GROUNDED" : "AIRBORNE";
-    ctx.fillStyle = "rgba(14, 19, 24, 0.55)";
-    ctx.fillRect(14, CONFIG.height - 38, 326, 24);
+    ctx.fillStyle = "rgba(14, 19, 24, 0.72)";
+    ctx.strokeStyle = "#3a4b5c";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(14, CONFIG.height - 38, CONFIG.width - 28, 24, 5);
+    ctx.fill();
+    ctx.stroke();
+
     ctx.fillStyle = "#c8d6e5";
     ctx.font = "500 11px system-ui, -apple-system, sans-serif";
-    ctx.textAlign = "left";
+    ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(`←/→ A/D: Move  |  Space/↑/W: Jump  |  F: Mode  |  ${status}`, 22, CONFIG.height - 26);
+    ctx.fillText(
+      "Move: ←/→ or A/D  ·  Jump: Space/↑/W  ·  Micrometer: Q/E, Drag or Scroll  ·  Room Mode: F  ·  Restart: R",
+      CONFIG.width / 2,
+      CONFIG.height - 26
+    );
   }
 
   function drawMicrometer() {
@@ -1053,6 +1071,25 @@
     ctx.fillStyle = mode.overlay;
     ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
 
+    // Score & Timer panel (below LEVEL 1 badge)
+    ctx.fillStyle = "rgba(14, 19, 24, 0.72)";
+    ctx.strokeStyle = "#3a4b5c";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(14, 48, 174, 26, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffe596";
+    ctx.font = "700 11px ui-monospace, SFMono-Regular, monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`SCORE ${String(gameState.score).padStart(4, "0")}`, 24, 61);
+
+    ctx.fillStyle = "#9cb0c4";
+    ctx.textAlign = "right";
+    ctx.fillText(`${gameState.levelTime.toFixed(1)}s`, 178, 61);
+
     // Room status badge next to Level badge
     ctx.fillStyle = "rgba(14, 19, 24, 0.72)";
     ctx.strokeStyle = mode.color;
@@ -1072,6 +1109,29 @@
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(`${mode.label}  [F]`, 166, 28);
+
+    // Calibration status badge
+    const alignedCount = LEVEL_1.bridges.filter((b) => b.aligned).length;
+    const totalBridges = LEVEL_1.bridges.length;
+    const isCalibrated = alignedCount === totalBridges;
+    const calColor = isCalibrated ? "#3dd6a3" : "#e8a54b";
+
+    ctx.fillStyle = "rgba(14, 19, 24, 0.72)";
+    ctx.strokeStyle = calColor;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(196, 48, 178, 26, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = calColor;
+    ctx.font = "700 10.5px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(
+      isCalibrated ? `CALIBRATED (${alignedCount}/${totalBridges}) ✓` : `ALIGN BRIDGES (${alignedCount}/${totalBridges})`,
+      208,
+      61
+    );
   }
 
   function drawLevelCompleteOverlay() {
