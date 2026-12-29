@@ -23,11 +23,30 @@
     ],
   };
 
-  const GEYSER_VENTS = [
-    { x: 220, width: 42, intensity: 0.9 },
-    { x: 430, width: 64, intensity: 1.4 },
-    { x: 625, width: 34, intensity: 0.7 },
-  ];
+  const LEVEL_1 = {
+    start: { x: 20, y: 460, w: 105, h: 140, spawnX: 62, spawnY: 460 },
+    chasmWaterY: 538,
+    platforms: [
+      { id: "start", type: "rock", x: 20, y: 460, w: 105, h: 140 },
+      { id: "island-1", type: "rock", x: 215, y: 448, w: 92, h: 152 },
+      { id: "marble-path", type: "marble", x: 398, y: 426, w: 202, h: 24 },
+      { id: "destination", type: "goal", x: 685, y: 406, w: 95, h: 194 },
+    ],
+    bridges: [
+      { id: "bridge-1", x: 122, y: 454, w: 96, h: 10 },
+      { id: "bridge-2", x: 304, y: 437, w: 98, h: 10 },
+      { id: "bridge-3", x: 597, y: 416, w: 91, h: 10 },
+    ],
+    vents: [
+      { x: 170, y: 536, width: 42, intensity: 1.0 },
+      { x: 353, y: 536, width: 48, intensity: 1.25 },
+      { x: 500, y: 536, width: 54, intensity: 1.15 },
+      { x: 643, y: 536, width: 40, intensity: 0.95 },
+    ],
+    destinationBeacon: { x: 734, y: 406 },
+  };
+
+  const GEYSER_VENTS = LEVEL_1.vents;
 
   const TREES = [
     { x: 42, scale: 1.0 },
@@ -58,9 +77,9 @@
   function spawnSteamParticle(vent) {
     return {
       x: vent.x + (Math.random() - 0.5) * vent.width * 0.55,
-      y: CONFIG.groundY - 4,
-      vx: (Math.random() - 0.5) * 14 + 6,
-      vy: -(24 + Math.random() * 28) * vent.intensity,
+      y: vent.y - 4,
+      vx: (Math.random() - 0.5) * 14 + 5,
+      vy: -(30 + Math.random() * 34) * vent.intensity,
       radius: 6 + Math.random() * 9,
       alpha: 0.22 + Math.random() * 0.22,
       life: 0,
@@ -253,54 +272,222 @@
     }
   }
 
-  function drawGroundPlatform() {
-    const y = CONFIG.groundY;
+  function drawChasmWater() {
+    const waterY = LEVEL_1.chasmWaterY;
+    const waterGrad = ctx.createLinearGradient(0, waterY, 0, CONFIG.height);
+    waterGrad.addColorStop(0, "#2bc4be");
+    waterGrad.addColorStop(0.4, "#156d75");
+    waterGrad.addColorStop(1, "#0b2e35");
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(0, waterY, CONFIG.width, CONFIG.height - waterY);
 
-    // Deep basalt ground layer
-    const groundGrad = ctx.createLinearGradient(0, y, 0, CONFIG.height);
-    groundGrad.addColorStop(0, "#4f4a40");
-    groundGrad.addColorStop(0.22, "#393632");
-    groundGrad.addColorStop(1, "#1e1f22");
-    ctx.fillStyle = groundGrad;
-    ctx.fillRect(0, y, CONFIG.width, CONFIG.height - y);
+    // Gentle surface ripples
+    const shimmer = 0.22 + 0.08 * Math.sin(gameState.elapsed * 2.4);
+    ctx.strokeStyle = `rgba(210, 255, 250, ${shimmer})`;
+    ctx.lineWidth = 2;
+    for (let x = 140; x < 680; x += 68) {
+      const offset = Math.sin(gameState.elapsed * 1.8 + x * 0.05) * 5;
+      ctx.beginPath();
+      ctx.moveTo(x + offset, waterY + 6);
+      ctx.lineTo(x + 28 + offset, waterY + 6);
+      ctx.stroke();
+    }
+  }
 
-    // Pale mineral sinter crust along top edge
-    ctx.fillStyle = "#c9bfa2";
-    ctx.fillRect(0, y - 3, CONFIG.width, 7);
+  function drawMarblePath(p) {
+    // Support pillars down into the basin
+    ctx.fillStyle = "#5c574d";
+    ctx.fillRect(p.x + 24, p.y + p.h, 16, CONFIG.height - (p.y + p.h));
+    ctx.fillRect(p.x + p.w - 40, p.y + p.h, 16, CONFIG.height - (p.y + p.h));
 
-    // Sulfur / ochre accent streaks
-    ctx.fillStyle = "rgba(212, 174, 72, 0.55)";
-    ctx.fillRect(185, y - 3, 72, 6);
-    ctx.fillRect(380, y - 3, 104, 6);
-    ctx.fillRect(600, y - 3, 52, 6);
+    // Marble slab body
+    const marbleGrad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+    marbleGrad.addColorStop(0, "#f5f2ea");
+    marbleGrad.addColorStop(0.65, "#ded9cc");
+    marbleGrad.addColorStop(1, "#b8b1a1");
+    ctx.fillStyle = marbleGrad;
+    ctx.fillRect(p.x, p.y, p.w, p.h);
 
-    // Geyser vents embedded in platform
+    // Subtle marble veining
+    ctx.strokeStyle = "rgba(130, 140, 148, 0.28)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(p.x + 18, p.y + 4);
+    ctx.lineTo(p.x + 42, p.y + 18);
+    ctx.moveTo(p.x + 88, p.y + 3);
+    ctx.lineTo(p.x + 122, p.y + 20);
+    ctx.moveTo(p.x + 146, p.y + 6);
+    ctx.lineTo(p.x + 178, p.y + 19);
+    ctx.stroke();
+
+    // Gold/bronze trim along top edge
+    ctx.fillStyle = "#d4a84f";
+    ctx.fillRect(p.x, p.y, p.w, 4);
+
+    // Label
+    ctx.fillStyle = "#8aa0b5";
+    ctx.font = "600 10px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("MARBLE PATH", p.x + p.w / 2, p.y - 8);
+  }
+
+  function drawRockPlatform(p) {
+    const grad = ctx.createLinearGradient(0, p.y, 0, CONFIG.height);
+    grad.addColorStop(0, "#554f44");
+    grad.addColorStop(0.25, "#3b3732");
+    grad.addColorStop(1, "#1c1d20");
+    ctx.fillStyle = grad;
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+
+    // Pale mineral sinter top crust
+    ctx.fillStyle = "#cbc0a3";
+    ctx.fillRect(p.x - 2, p.y - 2, p.w + 4, 7);
+
+    // Sulfur accent on inner edges
+    ctx.fillStyle = "rgba(212, 174, 72, 0.5)";
+    ctx.fillRect(p.x + 8, p.y - 2, Math.min(34, p.w - 16), 5);
+  }
+
+  function drawBridges() {
+    for (const b of LEVEL_1.bridges) {
+      // Side cables / handrails
+      ctx.strokeStyle = "#8b6d4a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y - 12);
+      ctx.lineTo(b.x + b.w, b.y - 12);
+      ctx.stroke();
+
+      // Posts
+      ctx.fillStyle = "#5c4329";
+      ctx.fillRect(b.x + 2, b.y - 14, 4, 18);
+      ctx.fillRect(b.x + b.w - 6, b.y - 14, 4, 18);
+      ctx.fillRect(b.x + b.w / 2 - 2, b.y - 12, 4, 16);
+
+      // Narrow wooden deck planks
+      const plankW = 10;
+      const gap = 2;
+      for (let px = b.x; px < b.x + b.w; px += plankW + gap) {
+        ctx.fillStyle = "#9c7246";
+        ctx.fillRect(px, b.y, Math.min(plankW, b.x + b.w - px), b.h);
+        ctx.fillStyle = "#6e4e2e";
+        ctx.fillRect(px, b.y + b.h - 3, Math.min(plankW, b.x + b.w - px), 3);
+      }
+    }
+  }
+
+  function drawStartMarker() {
+    const sx = LEVEL_1.start.spawnX;
+    const sy = LEVEL_1.start.spawnY - 2;
+
+    // Flag pole
+    ctx.fillStyle = "#d9e2ec";
+    ctx.fillRect(sx - 18, sy - 42, 3, 42);
+
+    // Pennant flag
+    ctx.fillStyle = "#3dd6a3";
+    ctx.beginPath();
+    ctx.moveTo(sx - 15, sy - 42);
+    ctx.lineTo(sx + 10, sy - 33);
+    ctx.lineTo(sx - 15, sy - 24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle = "#9cf2d5";
+    ctx.font = "700 10px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("START", sx, sy - 50);
+
+    // Glowing spawn pad
+    ctx.fillStyle = "rgba(61, 214, 163, 0.35)";
+    ctx.fillRect(sx - 16, sy - 3, 32, 4);
+  }
+
+  function drawDestination() {
+    const d = LEVEL_1.destinationBeacon;
+    const pulse = 0.65 + 0.35 * Math.sin(gameState.elapsed * 3.0);
+
+    // Archway pillars
+    ctx.fillStyle = "#e6dfd0";
+    ctx.fillRect(d.x - 24, d.y - 68, 9, 68);
+    ctx.fillRect(d.x + 15, d.y - 68, 9, 68);
+
+    // Arch lintel
+    ctx.fillStyle = "#d4a84f";
+    ctx.fillRect(d.x - 28, d.y - 74, 56, 9);
+
+    // Beacon glow
+    const glow = ctx.createRadialGradient(d.x, d.y - 36, 6, d.x, d.y - 36, 42);
+    glow.addColorStop(0, `rgba(255, 224, 120, ${0.75 * pulse})`);
+    glow.addColorStop(0.5, `rgba(61, 214, 200, ${0.28 * pulse})`);
+    glow.addColorStop(1, "rgba(61, 214, 200, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y - 36, 42, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner diamond core
+    ctx.fillStyle = "#fff1b8";
+    ctx.beginPath();
+    ctx.moveTo(d.x, d.y - 48);
+    ctx.lineTo(d.x + 8, d.y - 36);
+    ctx.lineTo(d.x, d.y - 24);
+    ctx.lineTo(d.x - 8, d.y - 36);
+    ctx.closePath();
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle = "#ffe596";
+    ctx.font = "700 10px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("DESTINATION", d.x, d.y - 84);
+  }
+
+  function drawVents() {
     for (const vent of GEYSER_VENTS) {
-      // Cone mound
-      ctx.fillStyle = "#8a816e";
+      // Cone mound sitting on chasm floor / water surface
+      ctx.fillStyle = "#7a7362";
       ctx.beginPath();
-      ctx.moveTo(vent.x - vent.width * 0.65, y);
-      ctx.lineTo(vent.x - vent.width * 0.28, y - 10);
-      ctx.lineTo(vent.x + vent.width * 0.28, y - 10);
-      ctx.lineTo(vent.x + vent.width * 0.65, y);
+      ctx.moveTo(vent.x - vent.width * 0.65, vent.y + 4);
+      ctx.lineTo(vent.x - vent.width * 0.28, vent.y - 10);
+      ctx.lineTo(vent.x + vent.width * 0.28, vent.y - 10);
+      ctx.lineTo(vent.x + vent.width * 0.65, vent.y + 4);
       ctx.closePath();
       ctx.fill();
 
-      // Dark crater rim
-      ctx.fillStyle = "#1b282c";
+      // Crater rim
+      ctx.fillStyle = "#172529";
       ctx.beginPath();
-      ctx.ellipse(vent.x, y - 9, vent.width * 0.26, 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(vent.x, vent.y - 9, vent.width * 0.26, 4, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+  }
+
+  function drawLevel1() {
+    drawChasmWater();
+    drawVents();
+    drawBridges();
+
+    for (const p of LEVEL_1.platforms) {
+      if (p.type === "marble") {
+        drawMarblePath(p);
+      } else {
+        drawRockPlatform(p);
+      }
     }
 
-    // Scattered foreground rocks
-    for (const r of ROCKS) {
-      ctx.fillStyle = "#5c574d";
-      ctx.beginPath();
-      ctx.ellipse(r.x, r.y, r.rx, r.ry, 0, Math.PI, 0, false);
-      ctx.closePath();
-      ctx.fill();
-    }
+    drawStartMarker();
+    drawDestination();
+
+    // Minimal HUD level badge
+    ctx.fillStyle = "rgba(14, 19, 24, 0.55)";
+    ctx.fillRect(14, 14, 118, 28);
+    ctx.fillStyle = "#e6edf3";
+    ctx.font = "600 12px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("LEVEL 1 · BASIN", 26, 28);
   }
 
   function render() {
@@ -309,7 +496,7 @@
     drawHotSpringPool();
     drawTrees();
     drawSteam();
-    drawGroundPlatform();
+    drawLevel1();
   }
 
   function gameLoop(timestamp) {
