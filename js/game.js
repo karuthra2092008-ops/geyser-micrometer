@@ -76,15 +76,31 @@
     ],
   };
 
-  function restartLevel() {
+  function switchLevel(index) {
+    activeLevelIndex = index % LEVELS.length;
+    const lvl = getActiveLevel();
+    GEYSER_VENTS = lvl.vents;
+    initSteam();
     gameState.levelComplete = false;
     gameState.levelFailed = false;
     gameState.failReason = "";
     gameState.levelTime = 0;
-    gameState.score = 0;
     gameState.visitedSurfaces.clear();
-    playerMarble.reset();
+    playerMarble.x = lvl.start.spawnX;
+    playerMarble.y = lvl.start.spawnY - playerMarble.radius - 2;
+    playerMarble.vx = 0;
+    playerMarble.vy = 0;
+    playerMarble.angle = 0;
+    playerMarble.collision.grounded = false;
+    playerMarble.collision.collidingWith = null;
     micrometer.setValue(5.0);
+  }
+
+  function restartLevel() {
+    if (activeLevelIndex === 0) {
+      gameState.score = 0;
+    }
+    switchLevel(activeLevelIndex);
   }
 
   function toggleRoomMode() {
@@ -158,7 +174,49 @@
     destinationBeacon: { x: 734, y: 406 },
   };
 
-  const GEYSER_VENTS = LEVEL_1.vents;
+  const LEVEL_2 = {
+    name: "LEVEL 2 · SPLIT CALDERA",
+    start: { x: 18, y: 468, w: 92, h: 132, spawnX: 56, spawnY: 468 },
+    chasmWaterY: 540,
+    platforms: [
+      { id: "l2-start", type: "rock", x: 18, y: 468, w: 92, h: 132 },
+      // Upper split lane
+      { id: "l2-upper-1", type: "marble", x: 205, y: 342, w: 122, h: 20 },
+      { id: "l2-upper-2", type: "marble", x: 432, y: 326, w: 136, h: 20 },
+      // Lower split lane
+      { id: "l2-lower-1", type: "rock", x: 215, y: 472, w: 100, h: 128 },
+      { id: "l2-lower-2", type: "rock", x: 448, y: 464, w: 106, h: 136 },
+      // Destination
+      { id: "l2-goal", type: "goal", x: 690, y: 392, w: 92, h: 208 },
+    ],
+    bridges: [
+      // Dual bridge target — upper lane
+      { id: "l2-bridge-up-1", x: 108, y: 405, baseY: 405, w: 98, h: 10, dir: 1, range: 32, aligned: true },
+      { id: "l2-bridge-up-2", x: 326, y: 334, baseY: 334, w: 108, h: 10, dir: -1, range: 34, aligned: true },
+      { id: "l2-bridge-up-3", x: 567, y: 358, baseY: 358, w: 125, h: 10, dir: 1, range: 30, aligned: true },
+      // Dual bridge target — lower lane
+      { id: "l2-bridge-lo-1", x: 108, y: 470, baseY: 470, w: 109, h: 10, dir: -1, range: 26, aligned: true },
+      { id: "l2-bridge-lo-2", x: 314, y: 468, baseY: 468, w: 136, h: 10, dir: 1, range: 30, aligned: true },
+      { id: "l2-bridge-lo-3", x: 553, y: 428, baseY: 428, w: 139, h: 10, dir: -1, range: 28, aligned: true },
+    ],
+    vents: [
+      { x: 158, y: 538, width: 38, intensity: 1.05, cycleTimer: 0.3, stage: "dormant", stageProgress: 0, jetHeight: 0 },
+      { x: 266, y: 538, width: 42, intensity: 1.2, cycleTimer: 2.1, stage: "dormant", stageProgress: 0, jetHeight: 0 },
+      { x: 380, y: 538, width: 46, intensity: 1.3, cycleTimer: 3.9, stage: "dormant", stageProgress: 0, jetHeight: 0 },
+      { x: 498, y: 538, width: 44, intensity: 1.15, cycleTimer: 1.2, stage: "dormant", stageProgress: 0, jetHeight: 0 },
+      { x: 618, y: 538, width: 42, intensity: 1.25, cycleTimer: 3.0, stage: "dormant", stageProgress: 0, jetHeight: 0 },
+    ],
+    destinationBeacon: { x: 736, y: 392 },
+  };
+
+  let activeLevelIndex = 0;
+  const LEVELS = [LEVEL_1, LEVEL_2];
+
+  function getActiveLevel() {
+    return LEVELS[activeLevelIndex];
+  }
+
+  let GEYSER_VENTS = LEVEL_1.vents;
 
   const TREES = [
     { x: 42, scale: 1.0 },
@@ -282,12 +340,18 @@
     if (event.code === "KeyF" && !event.repeat) {
       toggleRoomMode();
     }
-    if (
-      (event.code === "KeyR" ||
-        (event.code === "Enter" && (gameState.levelComplete || gameState.levelFailed))) &&
-      !event.repeat
-    ) {
+    if (event.code === "KeyR" && !event.repeat) {
       restartLevel();
+    }
+    if (event.code === "Enter" && !event.repeat) {
+      if (gameState.levelComplete) {
+        switchLevel(activeLevelIndex + 1);
+      } else if (gameState.levelFailed) {
+        restartLevel();
+      }
+    }
+    if (event.code === "KeyN" && !event.repeat) {
+      switchLevel(activeLevelIndex + 1);
     }
     gameState.keys.add(event.code);
   }
@@ -345,10 +409,8 @@
   }
 
   function getSolidSurfaces() {
-    return [
-      ...LEVEL_1.platforms,
-      ...LEVEL_1.bridges,
-    ];
+    const lvl = getActiveLevel();
+    return [...lvl.platforms, ...lvl.bridges];
   }
 
   function updateMarble(dt) {
@@ -460,7 +522,8 @@
     }
 
     // Check destination beacon win condition
-    const d = LEVEL_1.destinationBeacon;
+    const lvl = getActiveLevel();
+    const d = lvl.destinationBeacon;
     const dist = Math.hypot(m.x - d.x, m.y - (d.y - 26));
     if (dist < 38) {
       gameState.levelComplete = true;
@@ -470,7 +533,7 @@
     }
 
     // Fail if marble falls into the boiling geothermal chasm water
-    if (m.y - m.radius > LEVEL_1.chasmWaterY + 12) {
+    if (m.y - m.radius > lvl.chasmWaterY + 12) {
       gameState.levelFailed = true;
       gameState.failReason = "Fell into the boiling geothermal chasm!";
       m.vx = 0;
@@ -481,7 +544,7 @@
   function updateBridges() {
     // Normalized offset from -1 (micrometer 0) to +1 (micrometer 10), 0 at 5.0
     const deltaNorm = (micrometer.value - 5.0) / 5.0;
-    for (const b of LEVEL_1.bridges) {
+    for (const b of getActiveLevel().bridges) {
       const targetY = b.baseY - deltaNorm * b.range * b.dir;
       b.y = targetY;
       b.aligned = Math.abs(b.y - b.baseY) <= 5;
@@ -730,7 +793,7 @@
   }
 
   function drawBridges() {
-    for (const b of LEVEL_1.bridges) {
+    for (const b of getActiveLevel().bridges) {
       // Side cables / handrails (glow green when aligned with platforms)
       ctx.strokeStyle = b.aligned ? "#3dd6a3" : "#8b6d4a";
       ctx.lineWidth = b.aligned ? 2.4 : 2;
@@ -758,8 +821,9 @@
   }
 
   function drawStartMarker() {
-    const sx = LEVEL_1.start.spawnX;
-    const sy = LEVEL_1.start.spawnY - 2;
+    const start = getActiveLevel().start;
+    const sx = start.spawnX;
+    const sy = start.spawnY - 2;
 
     // Flag pole
     ctx.fillStyle = "#d9e2ec";
@@ -786,7 +850,7 @@
   }
 
   function drawDestination() {
-    const d = LEVEL_1.destinationBeacon;
+    const d = getActiveLevel().destinationBeacon;
     const pulse = 0.65 + 0.35 * Math.sin(gameState.elapsed * 3.0);
 
     // Archway pillars
@@ -916,11 +980,12 @@
   }
 
   function drawLevel1() {
+    const lvl = getActiveLevel();
     drawChasmWater();
     drawVents();
     drawBridges();
 
-    for (const p of LEVEL_1.platforms) {
+    for (const p of lvl.platforms) {
       if (p.type === "marble") {
         drawMarblePath(p);
       } else {
@@ -933,12 +998,12 @@
 
     // Minimal HUD level badge
     ctx.fillStyle = "rgba(14, 19, 24, 0.55)";
-    ctx.fillRect(14, 14, 118, 28);
+    ctx.fillRect(14, 14, 122, 28);
     ctx.fillStyle = "#e6edf3";
-    ctx.font = "600 12px system-ui, -apple-system, sans-serif";
+    ctx.font = "600 11px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("LEVEL 1 · BASIN", 26, 28);
+    ctx.fillText(lvl.name || "LEVEL 1 · BASIN", 22, 28);
   }
 
   function drawRollingMarble() {
@@ -1174,8 +1239,9 @@
     ctx.fillText(`${mode.label}  [F]`, 166, 28);
 
     // Calibration status badge
-    const alignedCount = LEVEL_1.bridges.filter((b) => b.aligned).length;
-    const totalBridges = LEVEL_1.bridges.length;
+    const bridges = getActiveLevel().bridges;
+    const alignedCount = bridges.filter((b) => b.aligned).length;
+    const totalBridges = bridges.length;
     const isCalibrated = alignedCount === totalBridges;
     const calColor = isCalibrated ? "#3dd6a3" : "#e8a54b";
 
