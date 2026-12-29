@@ -121,9 +121,57 @@
     switchLevel(activeLevelIndex);
   }
 
+  const sfx = {
+    ctx: null,
+    muted: false,
+    ensureContext() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+    tone(freqStart, freqEnd, duration, type = "sine", volume = 0.08) {
+      if (this.muted) return;
+      this.ensureContext();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, now);
+      if (freqEnd !== freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+      }
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    },
+    jump() {
+      this.tone(240, 520, 0.12, "triangle", 0.09);
+    },
+    toggleMode() {
+      this.tone(480, 640, 0.08, "sine", 0.06);
+    },
+    win() {
+      this.tone(523, 659, 0.16, "triangle", 0.09);
+      setTimeout(() => this.tone(659, 784, 0.18, "triangle", 0.09), 110);
+      setTimeout(() => this.tone(784, 1046, 0.28, "triangle", 0.1), 230);
+    },
+    fail() {
+      this.tone(260, 95, 0.34, "sawtooth", 0.07);
+    },
+  };
+
   function toggleRoomMode() {
     gameState.roomMode =
       gameState.roomMode === "HIGH_FRICTION" ? "ZERO_FRICTION" : "HIGH_FRICTION";
+    sfx.toggleMode();
   }
 
   const playerMarble = {
@@ -479,6 +527,7 @@
     ) {
       m.vy = -m.jumpSpeed;
       col.grounded = false;
+      sfx.jump();
     }
 
     // Clamp horizontal speed
@@ -572,6 +621,7 @@
       gameState.score += Math.max(200, Math.round(1000 - gameState.levelTime * 10));
       m.vx = 0;
       m.vy = 0;
+      sfx.win();
     }
 
     // Fail if marble falls into the boiling geothermal chasm water
@@ -580,6 +630,7 @@
       gameState.failReason = "Fell into the boiling geothermal chasm!";
       m.vx = 0;
       m.vy = 0;
+      sfx.fail();
     }
   }
 
