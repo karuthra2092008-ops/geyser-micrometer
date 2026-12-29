@@ -146,6 +146,9 @@
   }
 
   function handleKeyDown(event) {
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) {
+      event.preventDefault();
+    }
     gameState.keys.add(event.code);
   }
 
@@ -690,6 +693,17 @@
     ctx.restore();
   }
 
+  function drawControlsHint() {
+    const status = playerMarble.collision.grounded ? "GROUNDED" : "AIRBORNE";
+    ctx.fillStyle = "rgba(14, 19, 24, 0.55)";
+    ctx.fillRect(14, CONFIG.height - 38, 250, 24);
+    ctx.fillStyle = "#c8d6e5";
+    ctx.font = "500 11px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`←/→ or A/D: Move  |  Space/↑/W: Jump  |  ${status}`, 22, CONFIG.height - 26);
+  }
+
   function render() {
     drawSky();
     drawMountains();
@@ -698,6 +712,7 @@
     drawSteam();
     drawLevel1();
     drawRollingMarble();
+    drawControlsHint();
   }
 
   function gameLoop(timestamp) {
