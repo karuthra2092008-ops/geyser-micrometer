@@ -213,19 +213,27 @@
       if (t < dEnd) {
         vent.stage = "dormant";
         vent.stageProgress = t / VENT_STAGES.dormant;
+        vent.timeToErupt = bEnd - t;
+        vent.pressure = (t / bEnd) * 0.45;
         vent.jetHeight = 0;
       } else if (t < bEnd) {
         vent.stage = "building";
         vent.stageProgress = (t - dEnd) / VENT_STAGES.building;
+        vent.timeToErupt = bEnd - t;
+        vent.pressure = 0.45 + vent.stageProgress * 0.55;
         vent.jetHeight = vent.stageProgress * 28 * steamMult;
       } else if (t < eEnd) {
         vent.stage = "erupting";
         vent.stageProgress = (t - bEnd) / VENT_STAGES.erupting;
+        vent.timeToErupt = 0;
+        vent.pressure = 1.0;
         const surge = 0.92 + 0.08 * Math.sin(gameState.elapsed * 22 + vent.x);
         vent.jetHeight = maxJet * surge;
       } else {
         vent.stage = "subsiding";
         vent.stageProgress = (t - eEnd) / VENT_STAGES.subsiding;
+        vent.timeToErupt = VENT_CYCLE_TOTAL - t + bEnd;
+        vent.pressure = 1 - vent.stageProgress;
         vent.jetHeight = maxJet * (1 - vent.stageProgress);
       }
     }
@@ -849,6 +857,50 @@
       ctx.beginPath();
       ctx.ellipse(vx, vent.y - 9, vent.width * 0.26, 4, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Pressure bar beneath each vent
+      const barW = 36;
+      const barH = 4;
+      const bx = vx - barW / 2;
+      const by = vent.y + 10;
+      ctx.fillStyle = "rgba(14, 19, 24, 0.7)";
+      ctx.fillRect(bx, by, barW, barH);
+      ctx.fillStyle =
+        vent.stage === "erupting"
+          ? "#ff5f56"
+          : vent.stage === "building"
+          ? "#e8a54b"
+          : "#3dd6a3";
+      ctx.fillRect(bx, by, barW * (vent.pressure || 0), barH);
+
+      // Warning countdown indicator before eruption
+      if (vent.stage === "building") {
+        const pulse = 0.7 + 0.3 * Math.sin(gameState.elapsed * 16);
+        const wy = vent.y - 118;
+        ctx.fillStyle = `rgba(232, 165, 75, ${pulse})`;
+        ctx.beginPath();
+        ctx.moveTo(vx, wy - 14);
+        ctx.lineTo(vx - 11, wy + 5);
+        ctx.lineTo(vx + 11, wy + 5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#161f28";
+        ctx.font = "800 10px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("!", vx, wy - 1);
+
+        ctx.fillStyle = "#ffe596";
+        ctx.font = "700 10px ui-monospace, SFMono-Regular, monospace";
+        ctx.fillText(`${vent.timeToErupt.toFixed(1)}s`, vx, wy + 15);
+      } else if (vent.stage === "erupting") {
+        ctx.fillStyle = "#ff857d";
+        ctx.font = "700 9.5px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("BLOCKED", vx, vent.y - 118);
+      }
     }
   }
 
