@@ -33,11 +33,35 @@
   };
   micrometer.setValue(5.0);
 
+  const ROOM_MODES = {
+    HIGH_FRICTION: {
+      id: "HIGH_FRICTION",
+      label: "HIGH-FRICTION",
+      friction: 0.78,
+      airDrag: 0.985,
+      moveAccel: 620,
+      maxSpeed: 195,
+      color: "#e8a54b",
+      overlay: "rgba(232, 165, 75, 0.06)",
+    },
+    ZERO_FRICTION: {
+      id: "ZERO_FRICTION",
+      label: "ZERO-FRICTION",
+      friction: 0.995,
+      airDrag: 0.999,
+      moveAccel: 280,
+      maxSpeed: 290,
+      color: "#52e0f0",
+      overlay: "rgba(82, 224, 240, 0.08)",
+    },
+  };
+
   const gameState = {
     running: false,
     lastTime: 0,
     elapsed: 0,
     keys: new Set(),
+    roomMode: "HIGH_FRICTION",
     steamParticles: [],
     clouds: [
       { x: 90, y: 85, w: 120, h: 28, speed: 6 },
@@ -45,6 +69,11 @@
       { x: 640, y: 105, w: 110, h: 24, speed: 5.5 },
     ],
   };
+
+  function toggleRoomMode() {
+    gameState.roomMode =
+      gameState.roomMode === "HIGH_FRICTION" ? "ZERO_FRICTION" : "HIGH_FRICTION";
+  }
 
   const playerMarble = {
     // Position
@@ -225,6 +254,9 @@
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(event.code)) {
       event.preventDefault();
     }
+    if (event.code === "KeyF" && !event.repeat) {
+      toggleRoomMode();
+    }
     gameState.keys.add(event.code);
   }
 
@@ -290,6 +322,13 @@
   function updateMarble(dt) {
     const m = playerMarble;
     const col = m.collision;
+    const mode = ROOM_MODES[gameState.roomMode];
+
+    // Sync physics properties from active room mode
+    m.moveAccel = mode.moveAccel;
+    m.maxSpeed = mode.maxSpeed;
+    col.friction = mode.friction;
+    col.airDrag = mode.airDrag;
 
     // Input forces
     if (gameState.keys.has("ArrowLeft") || gameState.keys.has("KeyA")) {
@@ -970,6 +1009,34 @@
     ctx.restore();
   }
 
+  function drawRoomStatusBadge() {
+    const mode = ROOM_MODES[gameState.roomMode];
+
+    // Subtle atmospheric tint across the room
+    ctx.fillStyle = mode.overlay;
+    ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+
+    // Room status badge next to Level badge
+    ctx.fillStyle = "rgba(14, 19, 24, 0.72)";
+    ctx.strokeStyle = mode.color;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(140, 14, 174, 28, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = mode.color;
+    ctx.beginPath();
+    ctx.arc(154, 28, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#e6edf3";
+    ctx.font = "700 10.5px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${mode.label}  [F]`, 166, 28);
+  }
+
   function render() {
     drawSky();
     drawMountains();
@@ -979,6 +1046,7 @@
     drawLevel1();
     drawRollingMarble();
     drawControlsHint();
+    drawRoomStatusBadge();
     drawMicrometer();
   }
 
