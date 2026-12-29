@@ -56,6 +56,24 @@
     },
   };
 
+  const micrometerB = {
+    value: 5.0,
+    min: 0,
+    max: 10,
+    keySpeed: 4.5,
+    thimbleAngle: 0,
+    dragging: false,
+    dragStartX: 0,
+    dragStartValue: 5.0,
+    panel: { x: 558, y: 94, w: 228, h: 66 },
+    dial: { x: 744, y: 127, r: 21 },
+    setValue(v) {
+      this.value = Math.max(this.min, Math.min(this.max, v));
+      this.thimbleAngle = this.value * Math.PI * 1.25;
+    },
+  };
+  micrometerB.setValue(5.0);
+
   const gameState = {
     running: false,
     lastTime: 0,
@@ -254,11 +272,19 @@
     VENT_STAGES.dormant + VENT_STAGES.building + VENT_STAGES.erupting + VENT_STAGES.subsiding;
 
   function updateMicrometer(dt) {
+    // Micrometer A (Upper / Primary bridges)
     if (gameState.keys.has("KeyQ") || gameState.keys.has("BracketLeft") || gameState.keys.has("Minus")) {
       micrometer.setValue(micrometer.value - micrometer.keySpeed * dt);
     }
     if (gameState.keys.has("KeyE") || gameState.keys.has("BracketRight") || gameState.keys.has("Equal")) {
       micrometer.setValue(micrometer.value + micrometer.keySpeed * dt);
+    }
+    // Micrometer B (Lower / Secondary bridges)
+    if (gameState.keys.has("KeyZ")) {
+      micrometerB.setValue(micrometerB.value - micrometerB.keySpeed * dt);
+    }
+    if (gameState.keys.has("KeyC")) {
+      micrometerB.setValue(micrometerB.value + micrometerB.keySpeed * dt);
     }
   }
 
@@ -368,29 +394,36 @@
     };
   }
 
-  function isPointInMicrometer(px, py) {
-    const p = micrometer.panel;
-    return px >= p.x && px <= p.x + p.w && py >= p.y && py <= p.y + p.h;
+  function isPointInPanel(panel, px, py) {
+    return px >= panel.x && px <= panel.x + panel.w && py >= panel.y && py <= panel.y + panel.h;
   }
 
   function handleMouseDown(event) {
     const pos = getCanvasMousePos(event);
-    if (isPointInMicrometer(pos.x, pos.y)) {
+    if (isPointInPanel(micrometer.panel, pos.x, pos.y)) {
       micrometer.dragging = true;
       micrometer.dragStartX = pos.x;
       micrometer.dragStartValue = micrometer.value;
+    } else if (isPointInPanel(micrometerB.panel, pos.x, pos.y)) {
+      micrometerB.dragging = true;
+      micrometerB.dragStartX = pos.x;
+      micrometerB.dragStartValue = micrometerB.value;
     }
   }
 
   function handleMouseMove(event) {
-    if (!micrometer.dragging) return;
     const pos = getCanvasMousePos(event);
-    const delta = (pos.x - micrometer.dragStartX) * 0.055;
-    micrometer.setValue(micrometer.dragStartValue + delta);
+    if (micrometer.dragging) {
+      micrometer.setValue(micrometer.dragStartValue + (pos.x - micrometer.dragStartX) * 0.055);
+    }
+    if (micrometerB.dragging) {
+      micrometerB.setValue(micrometerB.dragStartValue + (pos.x - micrometerB.dragStartX) * 0.055);
+    }
   }
 
   function handleMouseUp() {
     micrometer.dragging = false;
+    micrometerB.dragging = false;
   }
 
   function handleWheel(event) {
@@ -542,9 +575,11 @@
   }
 
   function updateBridges() {
-    // Normalized offset from -1 (micrometer 0) to +1 (micrometer 10), 0 at 5.0
-    const deltaNorm = (micrometer.value - 5.0) / 5.0;
+    const deltaA = (micrometer.value - 5.0) / 5.0;
+    const deltaB = (micrometerB.value - 5.0) / 5.0;
     for (const b of getActiveLevel().bridges) {
+      const useB = b.id.includes("-lo-") || b.id === "bridge-2";
+      const deltaNorm = useB ? deltaB : deltaA;
       const targetY = b.baseY - deltaNorm * b.range * b.dir;
       b.y = targetY;
       b.aligned = Math.abs(b.y - b.baseY) <= 5;
@@ -1086,38 +1121,35 @@
     );
   }
 
-  function drawMicrometer() {
-    const p = micrometer.panel;
-    const d = micrometer.dial;
-    const norm = (micrometer.value - micrometer.min) / (micrometer.max - micrometer.min);
+  function drawMicrometerPanel(mic, title, hint, accent) {
+    const p = mic.panel;
+    const d = mic.dial;
+    const norm = (mic.value - mic.min) / (mic.max - mic.min);
 
-    // Housing panel
     ctx.fillStyle = "rgba(14, 19, 24, 0.78)";
-    ctx.strokeStyle = "#485b6e";
+    ctx.strokeStyle = mic.dragging ? accent : "#485b6e";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.roundRect(p.x, p.y, p.w, p.h, 8);
     ctx.fill();
     ctx.stroke();
 
-    // Title & numeric readout
     ctx.fillStyle = "#9cb0c4";
     ctx.font = "700 10px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("STEAM MICROMETER", p.x + 12, p.y + 15);
+    ctx.fillText(title, p.x + 12, p.y + 15);
 
     ctx.fillStyle = "#ffe596";
     ctx.font = "700 13px ui-monospace, SFMono-Regular, monospace";
     ctx.textAlign = "right";
-    ctx.fillText(`${micrometer.value.toFixed(1)}`, p.x + 148, p.y + 15);
+    ctx.fillText(`${mic.value.toFixed(1)}`, p.x + 148, p.y + 15);
 
-    // Sleeve / barrel scale
     const barX = p.x + 14;
-    const barY = p.y + 39;
+    const barY = p.y + 37;
     const barW = 132;
     ctx.fillStyle = "#2b3640";
-    ctx.fillRect(barX, barY - 6, barW, 12);
+    ctx.fillRect(barX, barY - 5, barW, 10);
 
     ctx.strokeStyle = "#c8d6e5";
     ctx.lineWidth = 1;
@@ -1128,34 +1160,28 @@
 
     for (let i = 0; i <= 10; i++) {
       const tx = barX + (i / 10) * barW;
-      const tall = i % 2 === 0;
       ctx.beginPath();
-      ctx.moveTo(tx, barY - (tall ? 6 : 3));
-      ctx.lineTo(tx, barY + (tall ? 6 : 3));
+      ctx.moveTo(tx, barY - (i % 2 === 0 ? 5 : 2.5));
+      ctx.lineTo(tx, barY + (i % 2 === 0 ? 5 : 2.5));
       ctx.stroke();
     }
 
-    // Sliding spindle indicator
     const indicatorX = barX + norm * barW;
-    ctx.fillStyle = "#3dd6a3";
+    ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.moveTo(indicatorX, barY - 10);
-    ctx.lineTo(indicatorX - 4, barY - 16);
-    ctx.lineTo(indicatorX + 4, barY - 16);
+    ctx.moveTo(indicatorX, barY - 9);
+    ctx.lineTo(indicatorX - 4, barY - 15);
+    ctx.lineTo(indicatorX + 4, barY - 15);
     ctx.closePath();
     ctx.fill();
 
-    // Small instruction hint
     ctx.fillStyle = "#7c90a3";
     ctx.font = "500 9.5px system-ui, -apple-system, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Q/E · Drag · Scroll", p.x + 14, p.y + 62);
+    ctx.fillText(hint, p.x + 14, p.y + p.h - 11);
 
-    // Rotating screw-thimble dial
     ctx.save();
     ctx.translate(d.x, d.y);
-
-    // Outer metallic bezel
     const bezelGrad = ctx.createRadialGradient(-5, -5, 4, 0, 0, d.r);
     bezelGrad.addColorStop(0, "#687b8c");
     bezelGrad.addColorStop(0.7, "#364450");
@@ -1164,32 +1190,33 @@
     ctx.beginPath();
     ctx.arc(0, 0, d.r, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.strokeStyle = micrometer.dragging ? "#3dd6a3" : "#8aa0b5";
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = mic.dragging ? accent : "#8aa0b5";
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Rotating knurled tick marks
     ctx.save();
-    ctx.rotate(micrometer.thimbleAngle);
+    ctx.rotate(mic.thimbleAngle);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       ctx.strokeStyle = i === 0 ? "#ffe596" : "rgba(220, 232, 245, 0.55)";
       ctx.lineWidth = i === 0 ? 2.4 : 1.2;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (d.r - 8), Math.sin(a) * (d.r - 8));
+      ctx.moveTo(Math.cos(a) * (d.r - 7), Math.sin(a) * (d.r - 7));
       ctx.lineTo(Math.cos(a) * (d.r - 2), Math.sin(a) * (d.r - 2));
       ctx.stroke();
     }
     ctx.restore();
 
-    // Center cap
     ctx.fillStyle = "#161f28";
     ctx.beginPath();
-    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.restore();
+  }
+
+  function drawMicrometer() {
+    drawMicrometerPanel(micrometer, "MIC A · UPPER", "Q/E · Drag · Scroll", "#3dd6a3");
+    drawMicrometerPanel(micrometerB, "MIC B · LOWER", "Z/C · Drag", "#52e0f0");
   }
 
   function drawRoomStatusBadge() {
